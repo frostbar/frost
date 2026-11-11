@@ -164,6 +164,11 @@ For each item, record: environment (model / displays / macOS version) and result
 - [ ] **Known risk (b)**: when moving an item hidden under the notch, the menu bar briefly collapses and then
   restores. Confirm it doesn't flicker excessively, the layout is correct afterwards, and editing state is restored.
 - [ ] Items hidden under the notch are shown with the app icon (or a previously cached image) instead of a capture.
+- [ ] **Memory while Settings is hidden** (VM): open Layout once, then close Settings, select another tab, or
+  minimize it. Repeatedly recreate a test app's status items while Frost keeps running. Compare physical footprint
+  with `vmmap -summary <pid>` (RSS alone omits swapped memory), and tile / drag view counts with `heap -s <pid>`:
+  neither should grow with every replaced item. Reopen Layout: current items appear, and dragging into empty and
+  populated bands still works. Repeat with Layout visible to check that old tile geometry is discarded there too.
 
 ## 5. Frost Bar
 

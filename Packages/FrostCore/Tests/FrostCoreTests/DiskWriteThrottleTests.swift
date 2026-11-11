@@ -63,4 +63,36 @@ import Testing
         let runs = [0, 1, 24 * 3600 - 1, 24 * 3600, 24 * 3600 + 10].map { prune.runIfDue(now: s($0)) }
         #expect(runs == [true, false, false, true, false])
     }
+
+    private final class Key: Hashable {
+        static func == (lhs: Key, rhs: Key) -> Bool { lhs === rhs }
+        func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+    }
+
+    @Test func expiredWriteHistoryReleasesKeys() {
+        var throttle = DiskWriteThrottle<Key, Int>(interval: .seconds(60))
+        weak var expired: Key?
+        do {
+            let key = Key()
+            expired = key
+            _ = throttle.offer(1, for: key, now: s(0))
+        }
+        #expect(expired != nil)
+        #expect(throttle.takeDue(now: s(59)).isEmpty)
+        #expect(expired != nil)
+        #expect(throttle.takeDue(now: s(60)).isEmpty)
+        #expect(expired == nil)
+    }
+
+    @Test func flushingAlsoReleasesExpiredHistory() {
+        var throttle = DiskWriteThrottle<Key, Int>(interval: .seconds(60))
+        weak var expired: Key?
+        do {
+            let key = Key()
+            expired = key
+            _ = throttle.offer(1, for: key, now: s(0))
+        }
+        #expect(throttle.takeAll(now: s(60)).isEmpty)
+        #expect(expired == nil)
+    }
 }

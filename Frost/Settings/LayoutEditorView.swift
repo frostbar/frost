@@ -24,6 +24,7 @@ struct LayoutEditorView: View {
             openScreenRecordingSettings: { editor.openScreenRecordingSettings() },
             relaunch: { AppRelauncher.relaunch() },
             dismissScreenRecordingHint: { editor.dismissScreenRecordingHint() }))
+            .transaction { if !editor.isActive { $0.disablesAnimations = true } }
     }
 }
 
@@ -219,7 +220,8 @@ private struct SectionBand: View {
     let onDrop: @MainActor (CGWindowID, Int) -> Void
 
     /// Frame of each tile in the band's content coordinate space (`.named(section)`, moves with horizontal scrolling).
-    @State private var tileFrames: [CGWindowID: CGRect] = [:]
+    @State private var tileFrameMemory = TileFrameMemory()
+    private var tileFrames: [CGWindowID: CGRect] { tileFrameMemory.frames }
     @State private var viewportWidth: CGFloat = 0
     /// Horizontal scroll state of the band, to show that more tiles lie beyond an edge and to page with the arrows.
     @State private var scroll = BandScroll()
@@ -227,12 +229,25 @@ private struct SectionBand: View {
     /// The user scrolled the row (wheel, trackpad or arrows): stop pinning it to its leading edge.
     @State private var userScrolled = false
 
+    init(section: MenuBarSection, items: [MenuBarItem], state: LayoutEditorState,
+         drag: Binding<LayoutDragState>, onDrop: @escaping @MainActor (CGWindowID, Int) -> Void) {
+        self.section = section
+        self.items = items
+        self.state = state
+        _drag = drag
+        self.onDrop = onDrop
+        _tileFrameMemory = State(initialValue: TileFrameMemory(ids: Set(items.map(\.windowID))))
+    }
+
     private var isTargeted: Bool { drag.targetSection == section }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             band
+        }
+        .onChange(of: items.map(\.windowID), initial: true) { _, ids in
+            tileFrameMemory.retain(Set(ids))
         }
     }
 
@@ -270,7 +285,7 @@ private struct SectionBand: View {
                              isDragSource: drag.draggingID == item.windowID && drag.targetSection != nil,
                              onDragStart: { drag = LayoutDragState(draggingID: item.windowID) })
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(section)) } action: {
-                            tileFrames[item.windowID] = $0
+                            tileFrameMemory.record($0, for: item.windowID)
                         }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }

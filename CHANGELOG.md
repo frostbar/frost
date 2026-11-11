@@ -6,6 +6,13 @@ release notes on GitHub and in the in-app update window.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-11-10
+
+### Fixed
+- Reduced memory growth after using Settings → Layout: the hidden editor no longer follows live icon changes, and
+  removed icons no longer leave their tile geometry behind.
+- Expired image-cache write records are discarded instead of accumulating for the lifetime of Frost.
+
 ## [0.4.5] - 2026-10-28
 
 ### Fixed

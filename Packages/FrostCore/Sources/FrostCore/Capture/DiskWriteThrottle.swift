@@ -35,6 +35,7 @@ public struct DiskWriteThrottle<Key: Hashable, Value> {
             pending[key] = nil
             lastWrite[key] = now
         }
+        discardExpiredHistory(now: now)
         return due.map { (key: $0.key, value: $0.value) }
     }
 
@@ -43,7 +44,14 @@ public struct DiskWriteThrottle<Key: Hashable, Value> {
         let all = pending
         pending.removeAll()
         for key in all.keys { lastWrite[key] = now }
+        discardExpiredHistory(now: now)
         return all.map { (key: $0.key, value: $0.value) }
+    }
+
+    /// Once the interval has elapsed, an idle key behaves like a new key. Keeping its timestamp forever would
+    /// accumulate obsolete item identities, appearances and display scales for the lifetime of the process.
+    private mutating func discardExpiredHistory(now: ContinuousClock.Instant) {
+        lastWrite = lastWrite.filter { now - $0.value < interval }
     }
 }
 

@@ -62,7 +62,8 @@ final class LayoutEditorModel {
 
     @ObservationIgnored private var isWindowVisible = false
     @ObservationIgnored private var isTabSelected = false
-    @ObservationIgnored private(set) var isActive = false
+    private(set) var isActive = false
+    @ObservationIgnored private var presentationSnapshot = PresentationSnapshot<LayoutEditorState>()
     /// This activation has entered editing and the menu bar has settled (a full refresh before that would read a menu
     /// bar that is still rearranging).
     private var hasSettled = false
@@ -239,6 +240,7 @@ final class LayoutEditorModel {
         optimisticMoves.removeAll()
         errorTask?.cancel()
         errorMessage = nil
+        presentationSnapshot.freeze(makeState())
 
         guard model.sections.isEditing else { return }
         let mover = model.mover
@@ -320,6 +322,10 @@ final class LayoutEditorModel {
     }
 
     var state: LayoutEditorState {
+        presentationSnapshot.value(isActive: isActive) { makeState() }
+    }
+
+    private func makeState() -> LayoutEditorState {
         let layout = layout
         let items = layout.values.flatMap { $0 }
         var names: [CGWindowID: String] = [:]
