@@ -322,7 +322,10 @@ final class FrostBarController {
             isPollingPermissions = false
             app.permissions.stopPolling()
         }
-        guard let panel, panel.isVisible else { return }
+        guard let panel, panel.isVisible else {
+            model.setActive(false)
+            return
+        }
         withAnimation(.easeIn(duration: 0.14)) { model.isPresented = false }
         hideTask?.cancel()
         hideTask = Task { [weak self] in
@@ -331,6 +334,7 @@ final class FrostBarController {
             }
             guard let self, !self.isOpen else { return }
             panel.orderOut(nil)
+            self.model.setActive(false)
         }
     }
 
@@ -353,6 +357,7 @@ final class FrostBarController {
             app.permissions.startPolling()
         }
         hideTask?.cancel()
+        model.setActive(true)
         model.isPresented = false
         reposition()
         panel.makeKeyAndOrderFront(nil)
@@ -561,6 +566,7 @@ final class FrostBarController {
     private func prerender() {
         let panel = panel ?? makePanel()
         guard !panel.isVisible else { return }
+        model.setActive(true)
         model.isPresented = true
         reposition()
         panel.alphaValue = 0
@@ -582,6 +588,7 @@ final class FrostBarController {
         if !isOpen {
             panel.orderOut(nil)
             model.isPresented = false
+            model.setActive(false)
         }
         panel.alphaValue = 1
         panel.ignoresMouseEvents = false

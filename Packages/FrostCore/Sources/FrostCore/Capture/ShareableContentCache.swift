@@ -12,25 +12,31 @@ import ScreenCaptureKit
 public final class ShareableContentCache {
     public static let maxAge: Duration = .seconds(30)
 
+    private let maxAge: Duration
     private var content: SCShareableContent?
     private var windowIDs: Set<CGWindowID> = []
     private var displayIDs: Set<CGDirectDisplayID> = []
     private var fetchedAt: ContinuousClock.Instant?
+    private var expirationTask: Task<Void, Never>?
 
-    public init() {}
+    public init(maxAge: Duration = ShareableContentCache.maxAge) {
+        self.maxAge = maxAge
+    }
 
     /// Content that includes every window in `windows` (refetched when some are missing; they may still be missing
     /// after the refetch, so callers look windows up by windowID).
     public func content(containing windows: Set<CGWindowID> = []) async -> SCShareableContent? {
-        if let content, let fetchedAt, ContinuousClock.now - fetchedAt < Self.maxAge,
+        if let content, let fetchedAt, ContinuousClock.now - fetchedAt < maxAge,
            windows.isSubset(of: windowIDs), displayIDs == Self.activeDisplayIDs() {
             return content
         }
         return await refresh()
     }
 
-    /// Discards the cache (e.g. when the display configuration changes).
+    /// Discards the cache (e.g. when the display configuration changes or after `maxAge` idle).
     public func invalidate() {
+        expirationTask?.cancel()
+        expirationTask = nil
         content = nil
         windowIDs = []
         displayIDs = []
@@ -47,7 +53,19 @@ public final class ShareableContentCache {
         windowIDs = Set(fresh.windows.map(\.windowID))
         displayIDs = Set(fresh.displays.map(\.displayID))
         fetchedAt = .now
+        scheduleExpiration()
         return fresh
+    }
+
+    /// Releases the cached `SCShareableContent` once it is too old to reuse, instead of holding onto every system
+    /// window / display / running app snapshot indefinitely while idle.
+    private func scheduleExpiration() {
+        expirationTask?.cancel()
+        let delay = maxAge
+        expirationTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            self?.invalidate()
+        }
     }
 
     private static func activeDisplayIDs() -> Set<CGDirectDisplayID> {

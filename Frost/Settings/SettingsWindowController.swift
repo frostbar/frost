@@ -80,6 +80,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var observers: [NSObjectProtocol] = []
     /// Pending window resize after the selected tab's content changed height (see `init`).
     private var resizeTask: Task<Void, Never>?
+    /// Whether this window holds a permission-polling token (`PermissionsService.startPolling`). Managed by the window
+    /// lifecycle rather than SwiftUI `onAppear`/`onDisappear`, because AppKit does not reliably deliver `onDisappear`
+    /// when a reused `NSWindow` closes.
+    private var isPollingPermissions = false
 
     /// Situations in which nobody can see the editor, so the menu bar leaves editing mode (and the editor's refresh
     /// loop stops) like when the window is minimized.
@@ -246,6 +250,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             hasBeenShown = true
         }
         WindowActivation.bringToFront(window)
+        setPollingPermissions(true)
         // Activation is asynchronous: the window usually becomes key on the next event loop pass (editing then starts
         // in `windowDidBecomeKey`).
         if window.isKeyWindow, pauseReasons.isEmpty {
@@ -355,11 +360,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         isAwaitingKey = false
         // A yield to the Frost icon lasts only while the window stays open; the next `show()` starts editing as usual.
         pauseReasons.remove(.yieldedToFrostIcon)
+        setPollingPermissions(false)
         layoutEditor.setWindowVisible(false)
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
         // The editor is not visible while minimized: same as closing, end editing and collapse the menu bar.
+        setPollingPermissions(false)
         layoutEditor.setWindowVisible(false)
     }
 
@@ -371,8 +378,20 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func windowDidDeminiaturize(_ notification: Notification) {
         // If the Layout tab is still selected after restoring, re-enter editing (the editor decides based on the tab).
+        setPollingPermissions(true)
         guard pauseReasons.isEmpty else { return }
         layoutEditor.setWindowVisible(true)
+    }
+
+    private func setPollingPermissions(_ polling: Bool) {
+        let shouldPoll = polling && model.isMenuBarSupported
+        guard isPollingPermissions != shouldPoll else { return }
+        isPollingPermissions = shouldPoll
+        if shouldPoll {
+            model.permissions.startPolling()
+        } else {
+            model.permissions.stopPolling()
+        }
     }
 
     /// Pauses the editor (ends editing, collapsing the menu bar, and stops its refreshes) while any pause reason holds;

@@ -157,5 +157,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             model.permissions.stopPolling()
         }
         model.preferences.hasCompletedOnboarding = true
+        // Release the one-time onboarding window and its SwiftUI / visual-effect hierarchy once AppKit finishes
+        // closing it.
+        Task { @MainActor [weak self] in
+            guard let self, Self.shared === self, !self.window.isVisible else { return }
+            Self.shared = nil
+        }
     }
 }

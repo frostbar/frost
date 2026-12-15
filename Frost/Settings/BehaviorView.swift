@@ -73,9 +73,6 @@ struct BehaviorView: View {
         .formStyle(.grouped)
         .animation(.snappy, value: preferences.autoRehide)
         .animation(.snappy, value: model.permissions.canManageItems)
-        // The notice goes away once Accessibility is granted in System Settings, which may not reactivate Frost.
-        .onAppear { if model.isMenuBarSupported { model.permissions.startPolling() } }
-        .onDisappear { if model.isMenuBarSupported { model.permissions.stopPolling() } }
     }
 }
 

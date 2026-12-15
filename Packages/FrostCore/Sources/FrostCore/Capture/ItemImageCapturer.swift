@@ -1,6 +1,7 @@
 import AppKit
-import ScreenCaptureKit
+import CryptoKit
 import Observation
+import ScreenCaptureKit
 
 /// Captures menu bar item images with ScreenCaptureKit, cached by windowID (glyph `tones` are cached too).
 ///
@@ -29,8 +30,9 @@ public final class ItemImageCapturer {
 
     /// `SCShareableContent` cache used for captures (the freeze frame uses it too).
     @ObservationIgnored public let contentCache = ShareableContentCache()
-    /// Each capture's pixels (`PixelCopy.bytes`), used to detect "the new capture is identical to the existing one".
-    @ObservationIgnored private var pixels: [CGWindowID: Data] = [:]
+    /// Fingerprint of each capture's pixels (`PixelFingerprint`: dimensions + SHA-256), used to detect "the new
+    /// capture is identical to the existing one" without keeping a full uncompressed BGRA copy in memory.
+    @ObservationIgnored private var pixelFingerprints: [CGWindowID: PixelFingerprint] = [:]
     @ObservationIgnored private var lastFallbackCount = 0
     /// macOS 27: items whose crop was background only in the most recent capture (log only on change).
     @ObservationIgnored private var lastUndrawnCount = 0
@@ -96,7 +98,7 @@ public final class ItemImageCapturer {
     public func appearanceDidChange() {
         generation += 1
         stale.formUnion(images.keys)
-        pixels.removeAll()
+        pixelFingerprints.removeAll()
         diskMisses.removeAll()
         capturesInvalidated()
     }
@@ -139,7 +141,9 @@ public final class ItemImageCapturer {
         guard !requests.isEmpty else { return }
         let startGeneration = generation
         let prepared = await Task.detached(priority: .userInitiated) {
-            requests.map { Self.prepare($0, from: diskCache) }
+            requests.map { request in
+                autoreleasepool { Self.prepare(request, from: diskCache) }
+            }
         }.value
         apply(prepared, for: requests, from: diskCache, generation: startGeneration)
     }
@@ -155,9 +159,22 @@ public final class ItemImageCapturer {
     }
 
     /// A disk-cached capture ready to store: decoded and copied (`PixelCopy`), classified, with its template.
+    /// Compact fingerprint of a capture's pixel buffer (dimensions + SHA-256 digest).
+    struct PixelFingerprint: Equatable, Sendable {
+        let width: Int
+        let height: Int
+        let sha256: SHA256.Digest
+
+        init(_ copy: PixelCopy) {
+            width = copy.image.width
+            height = copy.image.height
+            sha256 = SHA256.hash(data: copy.bytes)
+        }
+    }
+
     struct PreparedCapture: Sendable {
         let image: CGImage
-        let bytes: Data
+        let fingerprint: PixelFingerprint
         let tone: GlyphTone
         let style: GlyphStyle
         let template: CGImage?
@@ -191,20 +208,21 @@ public final class ItemImageCapturer {
         else { return nil }
         var template: CGImage?
         if case .monochrome(let tone) = cached.style { template = GlyphMask.make(from: copy.image, tone: tone) }
-        return PreparedCapture(image: copy.image, bytes: copy.bytes, tone: cached.tone, style: cached.style,
-                               template: template)
+        return PreparedCapture(image: copy.image, fingerprint: PixelFingerprint(copy), tone: cached.tone,
+                               style: cached.style, template: template)
     }
 
     /// Copies and classifies a fresh capture (callable off the main actor); nil when it has no visible pixels (a
     /// window caught mid-move or not drawn yet: storing it would blank the tile). `unchanged` when its pixels equal
     /// `previous` (then it isn't classified).
-    nonisolated private static func prepareFresh(_ image: CGImage, previous: Data?) -> FreshCapture? {
+    nonisolated private static func prepareFresh(_ image: CGImage, previous: PixelFingerprint?) -> FreshCapture? {
         guard let copy = PixelCopy(image), copy.hasVisiblePixels else { return nil }
-        if copy.bytes == previous { return .unchanged }
+        let fingerprint = PixelFingerprint(copy)
+        if fingerprint == previous { return .unchanged }
         let style = GlyphStyle.of(copy.image)
         var template: CGImage?
         if case .monochrome(let tone) = style { template = GlyphMask.make(from: copy.image, tone: tone) }
-        return .changed(PreparedCapture(image: copy.image, bytes: copy.bytes, tone: GlyphTone.of(copy.image),
+        return .changed(PreparedCapture(image: copy.image, fingerprint: fingerprint, tone: GlyphTone.of(copy.image),
                                         style: style, template: template))
     }
 
@@ -226,7 +244,7 @@ public final class ItemImageCapturer {
             guard images[request.windowID] == nil || stale.contains(request.windowID) else { continue }
             store(capture.image, tone: capture.tone, style: capture.style, template: capture.template,
                   scale: request.scale, for: request.windowID)
-            pixels[request.windowID] = capture.bytes
+            pixelFingerprints[request.windowID] = capture.fingerprint
             stale.remove(request.windowID)
             loaded.append(request.key)
         }
@@ -330,12 +348,15 @@ public final class ItemImageCapturer {
         // Copy and classify off the main thread (a first round after opening the Frost Bar replaces every tile).
         let inputs = items.compactMap { item in
             fresh[item.windowID].map { image in
-                (id: item.windowID, image: image, previous: images[item.windowID] == nil ? nil : pixels[item.windowID])
+                (id: item.windowID, image: image,
+                 previous: images[item.windowID] == nil ? nil : pixelFingerprints[item.windowID])
             }
         }
         let prepared = await Task.detached(priority: .userInitiated) {
             Dictionary(inputs.compactMap { input in
-                Self.prepareFresh(input.image, previous: input.previous).map { (input.id, $0) }
+                autoreleasepool {
+                    Self.prepareFresh(input.image, previous: input.previous).map { (input.id, $0) }
+                }
             }, uniquingKeysWith: { a, _ in a })
         }.value
         guard generation == startGeneration else { return CaptureReport(discarded: true) }
@@ -364,7 +385,7 @@ public final class ItemImageCapturer {
             report.changed.insert(item.windowID)
             store(capture.image, tone: capture.tone, style: capture.style, template: capture.template, scale: scale,
                   for: item.windowID)
-            pixels[item.windowID] = capture.bytes
+            pixelFingerprints[item.windowID] = capture.fingerprint
             stale.remove(item.windowID)
             guard let identity = item.identity, counts[identity] == 1 else { continue }
             let key = ItemImageCacheKey(identity: identity, appearance: appearance, scale: Int(scale))
@@ -392,7 +413,7 @@ public final class ItemImageCapturer {
             styles = styles.filter { images[$0.key] != nil }
             templates = templates.filter { images[$0.key] != nil }
             sizes = sizes.filter { images[$0.key] != nil }
-            pixels = pixels.filter { images[$0.key] != nil }
+            pixelFingerprints = pixelFingerprints.filter { images[$0.key] != nil }
             stale = stale.filter { images[$0] != nil }
         }
         if let diskCache, !toSave.isEmpty {
@@ -418,10 +439,12 @@ public final class ItemImageCapturer {
     nonisolated private static func write(_ writes: [(key: ItemImageCacheKey, value: DiskWrite)],
                                           to diskCache: ItemImageDiskCache) {
         for (key, write) in writes {
-            do {
-                try diskCache.save(write.image, tone: write.tone, style: write.style, for: key)
-            } catch {
-                FrostLog.capture.error("could not write \(key.fileStem, privacy: .private) to the image cache: \(error, privacy: .public)")
+            autoreleasepool {
+                do {
+                    try diskCache.save(write.image, tone: write.tone, style: write.style, for: key)
+                } catch {
+                    FrostLog.capture.error("could not write \(key.fileStem, privacy: .private) to the image cache: \(error, privacy: .public)")
+                }
             }
         }
     }
@@ -454,12 +477,15 @@ public final class ItemImageCapturer {
         guard generation == startGeneration else { return CaptureReport(discarded: true) }
         let inputs = items.compactMap { item in
             captured[item.windowID].map { image in
-                (id: item.windowID, image: image, previous: images[item.windowID] == nil ? nil : pixels[item.windowID])
+                (id: item.windowID, image: image,
+                 previous: images[item.windowID] == nil ? nil : pixelFingerprints[item.windowID])
             }
         }
         let prepared = await Task.detached(priority: .userInitiated) {
             Dictionary(inputs.compactMap { input in
-                Self.prepareFresh(input.image, previous: input.previous).map { (input.id, $0) }
+                autoreleasepool {
+                    Self.prepareFresh(input.image, previous: input.previous).map { (input.id, $0) }
+                }
             }, uniquingKeysWith: { a, _ in a })
         }.value
         guard generation == startGeneration else { return CaptureReport(discarded: true) }

@@ -63,11 +63,16 @@ final class MenuBarFreezeFrame {
 
     /// Log a capture / screen color space mismatch only once (rounds run every second).
     private static var loggedColourSpaceMismatch = false
+    /// Reused overlay windows: creating and discarding a fresh `NSPanel` every second leaked `CAContext` +
+    /// `CAHostingToken` + WindowServer backing stores (~1.7 MB per round on macOS 26). Pooling keeps the count bounded
+    /// to the maximum number of strips shown at once (1–2 on a single display).
+    private static var windowPool: [FreezeFrameWindow] = []
+    private static let maxPooledWindows = 4
 
-    private var windows: [NSWindow]
+    private var windows: [FreezeFrameWindow]
     private var timeout: Task<Void, Never>?
 
-    private init(windows: [NSWindow]) {
+    private init(windows: [FreezeFrameWindow]) {
         self.windows = windows
     }
 
@@ -130,7 +135,7 @@ final class MenuBarFreezeFrame {
                     return nil
                 }
                 if !loggedColourSpaceMismatch, let screenSpace = strip.colorSpace?.cgColorSpace,
-                   let imageSpace = image.colorSpace,
+                   let imageSpace = image.colorSpace, imageSpace != screenSpace,
                    imageSpace.copyICCData() as Data? != screenSpace.copyICCData() as Data? {
                     // Identical ICC data in the VM; if they differ on real hardware, the freeze frame's colors may
                     // drift from the menu bar, so log it once for diagnosis.
@@ -197,12 +202,24 @@ final class MenuBarFreezeFrame {
             contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
     }
 
-    /// Removes the overlay windows (idempotent).
+    /// Removes the overlay windows (idempotent), releasing their screenshots and returning them to the reuse pool.
     func remove() {
         timeout?.cancel()
         timeout = nil
-        for window in windows { window.orderOut(nil) }
+        guard !windows.isEmpty else { return }
+        for window in windows {
+            window.freezeView.onMouseDown = nil
+            window.freezeView.layer?.contents = nil
+            window.orderOut(nil)
+            if Self.windowPool.count < Self.maxPooledWindows {
+                Self.windowPool.append(window)
+            } else {
+                window.contentView = nil
+                window.close()
+            }
+        }
         windows = []
+        CATransaction.flush()
     }
 
     /// After collapsing, the menu bar takes a frame or two to redraw; wait that long before removing the overlay so the
@@ -264,18 +281,18 @@ final class MenuBarFreezeFrame {
     /// that takes mouse-downs plus a click-through one over the rest, each showing its own crop of the screenshot (the
     /// split is device-pixel aligned, so the two join seamlessly).
     private static func makeWindows(strip: Strip, image: CGImage, level: NSWindow.Level,
-                                    onMouseDown: ((NSEvent) -> Void)?) -> [NSWindow] {
+                                    onMouseDown: ((NSEvent) -> Void)?) -> [FreezeFrameWindow] {
         guard let onMouseDown else {
-            return [makeWindow(frame: strip.frame, scale: strip.scale, image: image, level: level)]
+            return [acquireWindow(frame: strip.frame, scale: strip.scale, image: image, level: level)]
         }
         let split = strip.shifting?.maxX ?? strip.frame.maxX
         let splitPixel = min(image.width, max(0, Int(((split - strip.frame.minX) * strip.scale).rounded())))
-        var windows: [NSWindow] = []
+        var windows: [FreezeFrameWindow] = []
         if splitPixel > 0, let left = image.cropping(to: CGRect(x: 0, y: 0, width: splitPixel, height: image.height)) {
             var frame = strip.frame
             frame.size.width = CGFloat(splitPixel) / strip.scale
-            windows.append(makeWindow(frame: frame, scale: strip.scale, image: left, level: level,
-                                      onMouseDown: onMouseDown))
+            windows.append(acquireWindow(frame: frame, scale: strip.scale, image: left, level: level,
+                                         onMouseDown: onMouseDown))
         }
         if splitPixel < image.width,
            let right = image.cropping(to: CGRect(x: splitPixel, y: 0, width: image.width - splitPixel,
@@ -283,38 +300,38 @@ final class MenuBarFreezeFrame {
             var frame = strip.frame
             frame.origin.x += CGFloat(splitPixel) / strip.scale
             frame.size.width = CGFloat(image.width - splitPixel) / strip.scale
-            windows.append(makeWindow(frame: frame, scale: strip.scale, image: right, level: level))
+            windows.append(acquireWindow(frame: frame, scale: strip.scale, image: right, level: level))
         }
         return windows
     }
 
-    private static func makeWindow(frame: CGRect, scale: CGFloat, image: CGImage, level: NSWindow.Level,
-                                   onMouseDown: ((NSEvent) -> Void)? = nil) -> NSWindow {
-        let window = FreezeFrameWindow(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+    private static func acquireWindow(frame: CGRect, scale: CGFloat, image: CGImage, level: NSWindow.Level,
+                                      onMouseDown: ((NSEvent) -> Void)? = nil) -> FreezeFrameWindow {
+        let window: FreezeFrameWindow
+        if let pooled = windowPool.popLast() {
+            window = pooled
+        } else {
+            window = FreezeFrameWindow(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                        backing: .buffered, defer: false)
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+            window.hasShadow = false
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.animationBehavior = .none
+            window.isReleasedWhenClosed = false
+            window.hidesOnDeactivate = false
+            window.canHide = false
+            window.setAccessibilityElement(false)
+            // Leave `colorSpace` at its default (the screen's color space, same as the capture's profile); setting it
+            // explicitly has no effect (verified in the VM).
+        }
         window.level = level
         window.ignoresMouseEvents = onMouseDown == nil
-        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        window.hasShadow = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.animationBehavior = .none
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        window.canHide = false
-        window.setAccessibilityElement(false)
-        // Leave `colorSpace` at its default (the screen's color space, same as the capture's profile); setting it
-        // explicitly has no effect (verified in the VM).
-        let view = FreezeFrameView(frame: NSRect(origin: .zero, size: frame.size))
+        let view = window.freezeView
+        view.frame = NSRect(origin: .zero, size: frame.size)
         view.onMouseDown = onMouseDown
-        view.wantsLayer = true
         view.layer?.contents = image
         view.layer?.contentsScale = scale
-        view.layer?.contentsGravity = .resize
-        // Already 1:1 (the region is rounded to device pixels); avoid interpolation blur on any rounding difference.
-        view.layer?.magnificationFilter = .nearest
-        view.layer?.minificationFilter = .nearest
-        window.contentView = view
         window.setFrame(frame, display: true)
         return window
     }
@@ -367,6 +384,21 @@ private final class FreezeFrameView: NSView {
 
 /// Overlay window: never key / main, and not pushed below the menu bar by AppKit.
 private final class FreezeFrameWindow: NSPanel {
+    let freezeView: FreezeFrameView
+
+    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType,
+                  defer flag: Bool) {
+        let view = FreezeFrameView(frame: NSRect(origin: .zero, size: contentRect.size))
+        view.wantsLayer = true
+        view.layer?.contentsGravity = .resize
+        // Already 1:1 (the region is rounded to device pixels); avoid interpolation blur on any rounding difference.
+        view.layer?.magnificationFilter = .nearest
+        view.layer?.minificationFilter = .nearest
+        self.freezeView = view
+        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        contentView = view
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 

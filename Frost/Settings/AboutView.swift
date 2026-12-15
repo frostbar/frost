@@ -47,9 +47,6 @@ struct AboutView: View {
         .animation(.snappy, value: permissions.screenRecording)
         .animation(.snappy, value: permissions.screenRecordingNeedsRelaunch)
         .animation(.snappy, value: permissions.isScreenRecordingPromptPending)
-        // Granting access in System Settings does not necessarily reactivate Frost, so poll while visible.
-        .onAppear { if model.isMenuBarSupported { permissions.startPolling() } }
-        .onDisappear { if model.isMenuBarSupported { permissions.stopPolling() } }
     }
 
     private func permissionsSection(_ permissions: PermissionsService) -> some View {

@@ -10,6 +10,9 @@ final class FrostBarModel {
     var showAlwaysHidden = false
     var isPresented = false
     var isRefreshing = false
+    /// Whether the Frost Bar panel is currently active (visible or pre-rendering). While inactive, `state` returns a
+    /// frozen snapshot so the hidden hosting view stops observing live scanner / capturer changes.
+    private(set) var isActive = false
     /// The Always Hidden section is fading out before the panel shrinks (see `FrostBarController.toggle`).
     var isAlwaysHiddenFading = false
     /// Maximum size of the panel's visible content (computed per screen by the controller).
@@ -20,6 +23,7 @@ final class FrostBarModel {
     var frozenLayout: MenuBarLayout?
 
     @ObservationIgnored private unowned let app: AppModel
+    @ObservationIgnored private var presentationSnapshot = PresentationSnapshot<FrostBarState>()
     /// Each tile's widest width this session (see `TileWidthMemory`). Updated while deriving `state`: holding a width
     /// changes nothing on screen, so it needn't be observed.
     @ObservationIgnored private var tileWidths = TileWidthMemory()
@@ -31,6 +35,17 @@ final class FrostBarModel {
     /// The panel is opening: tile widths start over (items may have changed size while it was closed).
     func beginSession() {
         tileWidths.reset()
+    }
+
+    /// Switches between live observation (while the panel is visible or pre-rendering) and a frozen snapshot (while
+    /// ordered out), so background item changes do not re-render the hidden panel or grow `tileWidths`.
+    func setActive(_ active: Bool) {
+        guard isActive != active else { return }
+        if !active {
+            tileWidths.reset()
+            presentationSnapshot.freeze(makeState())
+        }
+        isActive = active
     }
 
     /// The panel shows the user's Hidden section, plus Always Hidden on Option-click. On macOS 27 the
@@ -55,6 +70,10 @@ final class FrostBarModel {
     }
 
     var state: FrostBarState {
+        presentationSnapshot.value(isActive: isActive) { makeState() }
+    }
+
+    private func makeState() -> FrostBarState {
         let layout = layout
         let alwaysHidden = showAlwaysHidden ? layout[.alwaysHidden, default: []] : []
         let hidden = layout[.hidden, default: []]
@@ -100,6 +119,7 @@ struct FrostBarView: View {
         TopTrailingPin {
             FrostBarContent(state: model.state, actions: actions)
         }
+        .transaction { if !model.isActive { $0.disablesAnimations = true } }
     }
 }
 

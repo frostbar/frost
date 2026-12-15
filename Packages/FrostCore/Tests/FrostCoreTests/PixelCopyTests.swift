@@ -31,4 +31,26 @@ import Testing
         #expect(PixelCopy.hasVisiblePixels(Data([255, 255, 255, 0, 255, 255, 255, 0])) == false)
         #expect(PixelCopy.hasVisiblePixels(Data([0, 0, 0, 0, 0, 0, 0, 1])))
     }
+
+    @Test func fingerprintMatchesIdenticalPixelsAndDistinguishesChangesAndShape() throws {
+        let a = try #require(PixelCopy(Self.image(width: 4, height: 2) { context in
+            context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 2))
+        }))
+        let same = try #require(PixelCopy(Self.image(width: 4, height: 2) { context in
+            context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 2))
+        }))
+        let differentColor = try #require(PixelCopy(Self.image(width: 4, height: 2) { context in
+            context.setFillColor(CGColor(red: 0, green: 1, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 2))
+        }))
+        let differentShape = try #require(PixelCopy(Self.image(width: 2, height: 4) { context in
+            context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 2, height: 4))
+        }))
+        #expect(ItemImageCapturer.PixelFingerprint(a) == ItemImageCapturer.PixelFingerprint(same))
+        #expect(ItemImageCapturer.PixelFingerprint(a) != ItemImageCapturer.PixelFingerprint(differentColor))
+        #expect(ItemImageCapturer.PixelFingerprint(a) != ItemImageCapturer.PixelFingerprint(differentShape))
+    }
 }

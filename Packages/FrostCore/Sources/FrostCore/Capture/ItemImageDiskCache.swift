@@ -150,11 +150,13 @@ public struct ItemImageDiskCache: Sendable {
     /// before `now` are not rewritten.
     public func touch(_ keys: [ItemImageCacheKey], now: Date = Date()) {
         for key in keys {
-            let url = metadataURL(for: key)
-            guard var metadata = readMetadata(url), now.timeIntervalSince(metadata.lastSeen) >= Self.touchInterval
-            else { continue }
-            metadata.lastSeen = now
-            try? Self.encoder.encode(metadata).write(to: url, options: .atomic)
+            autoreleasepool {
+                let url = metadataURL(for: key)
+                guard var metadata = readMetadata(url), now.timeIntervalSince(metadata.lastSeen) >= Self.touchInterval
+                else { return }
+                metadata.lastSeen = now
+                try? Self.encoder.encode(metadata).write(to: url, options: .atomic)
+            }
         }
     }
 
@@ -228,20 +230,23 @@ public struct ItemImageDiskCache: Sendable {
         var removed: [String] = []
         let stems = Set(files.map { $0.deletingPathExtension().lastPathComponent })
         for stem in stems.sorted() {
-            let json = directory.appending(path: stem + ".json", directoryHint: .notDirectory)
-            let png = directory.appending(path: stem + ".png", directoryHint: .notDirectory)
-            let lastSeen: Date?
-            if fileManager.fileExists(atPath: json.path) {
-                // Corrupt metadata: treat as expired.
-                lastSeen = readMetadata(json)?.lastSeen ?? .distantPast
-            } else {
-                // Only a PNG (possibly mid-write): judge by the file's modification date.
-                lastSeen = (try? png.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            let didRemove = autoreleasepool { () -> Bool in
+                let json = directory.appending(path: stem + ".json", directoryHint: .notDirectory)
+                let png = directory.appending(path: stem + ".png", directoryHint: .notDirectory)
+                let lastSeen: Date?
+                if fileManager.fileExists(atPath: json.path) {
+                    // Corrupt metadata: treat as expired.
+                    lastSeen = readMetadata(json)?.lastSeen ?? .distantPast
+                } else {
+                    // Only a PNG (possibly mid-write): judge by the file's modification date.
+                    lastSeen = (try? png.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                }
+                guard let lastSeen, now.timeIntervalSince(lastSeen) > maxAge else { return false }
+                try? fileManager.removeItem(at: json)
+                try? fileManager.removeItem(at: png)
+                return true
             }
-            guard let lastSeen, now.timeIntervalSince(lastSeen) > maxAge else { continue }
-            try? fileManager.removeItem(at: json)
-            try? fileManager.removeItem(at: png)
-            removed.append(stem)
+            if didRemove { removed.append(stem) }
         }
         return removed
     }

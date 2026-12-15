@@ -6,6 +6,17 @@ release notes on GitHub and in the in-app update window.
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-14
+
+### Fixed
+- Fixed a memory leak during Frost Bar live refresh and background captures: freeze-frame overlay windows are now
+  reused instead of creating a new window on every round, preventing QuartzCore / WindowServer backing stores from
+  accumulating over time.
+- Reduced idle memory usage: the hidden Frost Bar panel no longer follows live icon changes while closed, cached
+  `SCShareableContent` snapshots expire after 30 s of inactivity, item capture comparison uses compact SHA-256
+  fingerprints instead of raw pixel buffers, Settings stops permission polling reliably on close, and the one-time
+  onboarding window is released when closed.
+
 ## [0.4.6] - 2026-11-10
 
 ### Fixed
