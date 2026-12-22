@@ -362,12 +362,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         pauseReasons.remove(.yieldedToFrostIcon)
         setPollingPermissions(false)
         layoutEditor.setWindowVisible(false)
+        MemoryRelief.releaseUnusedHeap()
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
         // The editor is not visible while minimized: same as closing, end editing and collapse the menu bar.
         setPollingPermissions(false)
         layoutEditor.setWindowVisible(false)
+        MemoryRelief.releaseUnusedHeap()
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {

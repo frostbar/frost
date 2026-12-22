@@ -1,4 +1,5 @@
 import AppKit
+import FrostCore
 import SwiftUI
 
 /// The permissions onboarding window (a reused singleton), styled like the settings window: transparent title bar,
@@ -162,6 +163,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         Task { @MainActor [weak self] in
             guard let self, Self.shared === self, !self.window.isVisible else { return }
             Self.shared = nil
+            MemoryRelief.releaseUnusedHeap()
         }
     }
 }

@@ -35,12 +35,14 @@ public final class ShareableContentCache {
 
     /// Discards the cache (e.g. when the display configuration changes or after `maxAge` idle).
     public func invalidate() {
+        let hadContent = content != nil
         expirationTask?.cancel()
         expirationTask = nil
         content = nil
         windowIDs = []
         displayIDs = []
         fetchedAt = nil
+        if hadContent { MemoryRelief.releaseUnusedHeap() }
     }
 
     private func refresh() async -> SCShareableContent? {

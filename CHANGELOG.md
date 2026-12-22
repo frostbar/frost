@@ -6,6 +6,15 @@ release notes on GitHub and in the in-app update window.
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-21
+
+### Fixed
+- Reduced memory growth on macOS 26: the collapsed separator now matches the widest connected display instead of the
+  5016 pt maximum, and the Always Hidden separator stays compact while the Hidden separator already pushes it off
+  screen.
+- Lowered launch and idle memory footprint: Frost Bar and ScreenCaptureKit now initialize on first use instead of at
+  launch, and unused heap pages are returned to macOS after panels and caches close.
+
 ## [0.4.7] - 2026-12-14
 
 ### Fixed

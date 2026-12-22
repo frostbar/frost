@@ -6,9 +6,10 @@ import Observation
 /// `[AH separator] [H separator] [Frost icon]`); macOS 27 adds a bounded companion at each boundary.
 ///
 /// On macOS 26:
-/// - collapsed: H and AH are both `length = 10_000` (clamped by the system to a 5016 pt window), pushing everything to
-///   their left off screen.
-/// - expanded: H is 0 (narrowed further to 1 pt with a constraint trick); AH stays 10_000.
+/// - collapsed: H uses `PushOutSeparator.collapseWidth` (widest display width, >= 1000 pt), pushing everything to its
+///   left off screen; AH stays compact (`length = 0`, 16 pt) since H already pushes it and all Always Hidden items off
+///   screen, avoiding a second wide `NSStatusBarWindow` backing store.
+/// - expanded: H is 0 (narrowed further to 1 pt with a constraint trick); AH uses `PushOutSeparator.collapseWidth`.
 /// - expandedAll: H and AH are both 0 (no line shown; the AH line only appears in the layout editor).
 /// - isEditing: overrides the above; H and AH both show as thin vertical lines (`length = 8`).
 @Observable
@@ -187,8 +188,11 @@ final class SectionController {
         }
 
         if backend != .accessibility {
-            hidden = SeparatorItem(autosaveName: hiddenName, backend: backend)
-            alwaysHidden = SeparatorItem(autosaveName: alwaysHiddenName, backend: backend)
+            let pushOut = windowListPushOutLength
+            hidden = SeparatorItem(autosaveName: hiddenName, backend: backend, initialLength: pushOut)
+            // Initial state is `.collapsed`: `hidden` pushes `alwaysHidden` off screen, so `alwaysHidden` starts
+            // compact (16 pt) and never allocates a wide backing store unless `.expanded` is used.
+            alwaysHidden = SeparatorItem(autosaveName: alwaysHiddenName, backend: backend, initialLength: 0)
         } else {
             resetDividerWidths()
         }
@@ -791,13 +795,17 @@ final class SectionController {
             alwaysHidden.mode = .zero
             return
         }
-        if backend == .accessibility {
+        if backend == .windowList {
+            let pushOut = windowListPushOutLength
+            hidden.collapseWidth = pushOut
+            alwaysHidden.collapseWidth = pushOut
+        } else {
             hidden.collapseWidth = model?.layout[.hidden, default: []].isEmpty == false ? hiddenCollapseWidth : 0
             alwaysHidden.collapseWidth = model?.layout[.alwaysHidden, default: []].isEmpty == false ? alwaysHiddenCollapseWidth : 0
         }
         if isEditing && isSuspendedForMove {
             hidden.mode = .pushOut
-            alwaysHidden.mode = .pushOut
+            alwaysHidden.mode = backend == .windowList ? .compact : .pushOut
             return
         }
         if isEditing {
@@ -814,21 +822,26 @@ final class SectionController {
 
     private func applySectionLengths() {
         guard let hidden, let alwaysHidden else { return }
-        if backend == .windowList {
-            hidden.collapseWidth = SeparatorItem.pushOutLength
-            alwaysHidden.collapseWidth = SeparatorItem.pushOutLength
-        }
         switch state {
         case .collapsed:
             hidden.mode = .pushOut
-            alwaysHidden.mode = .pushOut
+            // On macOS 26, `hidden` already pushes `alwaysHidden` and all Always Hidden items off screen; keeping
+            // `alwaysHidden` compact (16 pt, un-narrowed so off-screen drop points and replica widths stay intact)
+            // avoids a second wide `NSStatusBarWindow` backing store.
+            alwaysHidden.mode = backend == .windowList ? .compact : .pushOut
         case .expanded:
-            hidden.mode = .zero
+            // Widen `alwaysHidden` before shrinking `hidden` so Always Hidden items stay off screen during the switch.
             alwaysHidden.mode = .pushOut
+            hidden.mode = .zero
         case .expandedAll:
             hidden.mode = .zero
             alwaysHidden.mode = .zero
         }
+    }
+
+    /// Push-out length on macOS 26: wide enough to clear the widest connected display (`PushOutSeparator`).
+    private var windowListPushOutLength: CGFloat {
+        PushOutSeparator.collapseWidth(displayWidths: NSScreen.screens.map(\.frame.width))
     }
 
     // MARK: - How much of the bar the dividers take (macOS 27)
@@ -839,12 +852,13 @@ final class SectionController {
     /// The same for the Always Hidden divider.
     @ObservationIgnored private var alwaysHiddenCollapseWidth: CGFloat = 0
 
-    /// Sizes the bounded dividers from the display the menu bar is on (`BoundedDivider.collapseWidth`): a width
-    /// above half of it is ignored by the system, so a display change has to resize them or collapsing stops hiding
-    /// anything.
+    /// Sizes the dividers from the current display setup: bounded widths on macOS 27 (`BoundedDivider.collapseWidth`)
+    /// and widest-display push-out length on macOS 26 (`PushOutSeparator.collapseWidth`).
     private func updateDividerWidthsForDisplay() {
-        guard backend == .accessibility, hidden != nil else { return }
-        resetDividerWidths()
+        guard hidden != nil else { return }
+        if backend == .accessibility {
+            resetDividerWidths()
+        }
         applyLengths()
     }
 
@@ -1422,15 +1436,18 @@ final class SectionController {
 @MainActor
 private final class SeparatorItem {
     enum Mode: Equatable {
-        /// `length = 10_000`: pushes everything to the left off screen.
+        /// Wide push-out separator (`collapseWidth`): pushes everything to the left off screen.
         case pushOut
+        /// `length = 0`, un-narrowed (16 pt): used for `alwaysHidden` while pushed off screen by `hidden` on macOS 26.
+        /// Keeps the backing store minimal (~16 KB) while preserving safe off-screen drop geometry and replica parity.
+        case compact
         /// `length = 0`, narrowed to 1 pt where possible (the system leaves a 16 pt gap by default).
         case zero
         /// Thin vertical line in the layout editor (`length = 8`).
         case line
     }
 
-    static let pushOutLength: CGFloat = 10_000
+    static let pushOutLength: CGFloat = PushOutSeparator.maximumLength
     static let lineLength: CGFloat = 8
     /// What a divider takes when its section is revealed (macOS 27, `BoundedDivider.revealWidth`).
     static let revealLength: CGFloat = 0
@@ -1446,9 +1463,9 @@ private final class SeparatorItem {
         }
     }
 
-    /// How wide this divider is when it pushes its section out: `pushOutLength` on macOS 26, the bounded width on
-    /// macOS 27. Set by the owner before the mode is applied; a width change on an already collapsed divider is
-    /// applied too (the display can change while the sections are collapsed).
+    /// How wide this divider is when it pushes its section out: widest-display width on macOS 26 (`PushOutSeparator`),
+    /// the bounded width on macOS 27 (`BoundedDivider`). Set by the owner before the mode is applied; a width change on
+    /// an already collapsed divider is applied too (the display can change while the sections are collapsed).
     var collapseWidth: CGFloat = SeparatorItem.pushOutLength {
         didSet {
             companion?.collapseWidth = collapseWidth
@@ -1465,13 +1482,14 @@ private final class SeparatorItem {
     private var reapplyTimes: [ContinuousClock.Instant] = []
     private var gaveUpNarrowing = false
 
-    init(autosaveName: String, backend: MenuBarBackend = .windowList, paired: Bool = true) {
+    init(autosaveName: String, backend: MenuBarBackend = .windowList, paired: Bool = true,
+         initialLength: CGFloat? = nil) {
         self.backend = backend
         companionName = backend == .accessibility && paired ? autosaveName + ".Pair" : nil
         companion = companionName.map { SeparatorItem(autosaveName: $0, backend: backend, paired: false) }
-        collapseWidth = backend == .accessibility ? Self.lineLength : Self.pushOutLength
-        item = NSStatusBar.system.statusItem(
-            withLength: backend == .accessibility ? Self.lineLength : Self.pushOutLength)
+        let startLength = initialLength ?? (backend == .accessibility ? Self.lineLength : Self.pushOutLength)
+        collapseWidth = backend == .accessibility ? Self.lineLength : (startLength > 0 ? startLength : Self.pushOutLength)
+        item = NSStatusBar.system.statusItem(withLength: startLength)
         item.autosaveName = autosaveName
         item.isVisible = true
         if let button = item.button {
@@ -1501,6 +1519,11 @@ private final class SeparatorItem {
             button.image = nil
             button.isEnabled = false
             item.length = collapseWidth
+        case .compact:
+            restoreGap()
+            button.image = nil
+            button.isEnabled = false
+            item.length = 0
         case .line:
             restoreGap()
             button.image = Self.lineImage

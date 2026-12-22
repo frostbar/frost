@@ -281,9 +281,10 @@ final class FrostBarController {
             guard let self, self.isOpen, !Task.isCancelled else { return }
             await self.prepareLayout()
             guard self.isOpen, !Task.isCancelled else { return }
-            // The memory cache is empty after a relaunch: the warm-up has usually loaded the disk cache in the
-            // background already (`warmUp`); load whatever it hasn't so the panel shows it as soon as it appears.
-            if self.app.permissions.canCaptureImages { self.app.capturer.loadCached(self.requestedItems) }
+            // Load disk-cached captures off the main thread before presenting so tiles show icons on the first frame
+            // without keeping SwiftUI glass, Metal, or ScreenCaptureKit warm at launch.
+            if self.app.permissions.canCaptureImages { await self.app.capturer.preloadCached(self.requestedItems) }
+            guard self.isOpen, !Task.isCancelled else { return }
             #if DEBUG
             FrameProbe.note("cached(images=\(self.app.capturer.images.count))")
             #endif
@@ -324,6 +325,7 @@ final class FrostBarController {
         }
         guard let panel, panel.isVisible else {
             model.setActive(false)
+            MemoryRelief.releaseUnusedHeap()
             return
         }
         withAnimation(.easeIn(duration: 0.14)) { model.isPresented = false }
@@ -335,6 +337,7 @@ final class FrostBarController {
             guard let self, !self.isOpen else { return }
             panel.orderOut(nil)
             self.model.setActive(false)
+            MemoryRelief.releaseUnusedHeap()
         }
     }
 
@@ -351,7 +354,6 @@ final class FrostBarController {
 
     private func present() {
         let panel = panel ?? makePanel()
-        endPrerender()
         if !isPollingPermissions {
             isPollingPermissions = true
             app.permissions.startPolling()
@@ -421,7 +423,7 @@ final class FrostBarController {
         // window right away so frame and content change in the same frame. Never from a later run loop turn: the new
         // content would be drawn into the old frame first.
         hostingView.onIntrinsicSizeChange = { [weak self] in
-            guard let self, self.isOpen || self.prerenderTask != nil else { return }
+            guard let self, self.isOpen else { return }
             self.reposition(allowShrink: false)
         }
         panel.contentView = hostingView
@@ -461,137 +463,6 @@ final class FrostBarController {
         self.panel = panel
         self.hostingView = hostingView
         return panel
-    }
-
-    // MARK: - Warm-up
-
-    /// Prepares the first open at launch so it looks exactly like every later one. Without it, the first click pays
-    /// for everything at once on the main thread (in the VM: 0.3 s with the disk cache, 1.4 s without, before the
-    /// panel appears, then dropped frames during the appearance animation): reading and decoding the disk cache,
-    /// building the panel and its SwiftUI view graph, loading app icons, creating the window and rendering the glass
-    /// for the first time.
-    ///
-    /// Once the scan has the hidden items' owners (or after a few seconds), loads every item's disk-cached capture in
-    /// the background, then (in Frost Bar mode) builds the panel and has it render once, invisibly, at its real
-    /// position: the window is fully transparent and ignores the mouse while it renders, then it is ordered out. A
-    /// click on the Frost icon meanwhile simply opens the panel (`present` ends the warm-up).
-    func warmUp() {
-        Task { [weak self] in
-            for _ in 0..<Self.warmUpAttempts {
-                guard let self, !self.isOpen else { return }
-                if self.isReadyToWarmUp { break }
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-            guard let self, !self.isOpen, self.app.permissions.canManageItems else { return }
-            // Without Screen Recording there is nothing to load or capture: tiles show app icons.
-            let canCapture = self.app.permissions.canCaptureImages
-            if canCapture {
-                // Every item, the Visible section's too: the layout editor shows them all.
-                await self.app.capturer.preloadCached(self.app.scanner.items)
-                self.preloadOnceOwnersAreKnown()
-                // Visible items are on screen and can be captured in either display mode; the layout editor shows
-                // them.
-                let visible = self.app.layout[.visible, default: []].filter(\.isOnScreen)
-                let missing = self.app.capturer.missing(visible)
-                if !missing.isEmpty, !self.app.mover.isBusy { await self.app.capturer.capture(missing) }
-            }
-            guard !self.isOpen, self.usesFrostBar else { return }
-            #if DEBUG
-            if let screen = self.app.sections.iconWindow?.screen ?? NSScreen.main {
-                FrameProbe.mark("frostbar-warmup", on: screen, duration: .milliseconds(600))
-            }
-            #endif
-            self.prerender()
-            if canCapture { await self.warmUpCapturePipeline() }
-        }
-    }
-
-    /// The first live refresh round pays one-time setup costs on the main thread (measured in the VM:
-    /// ScreenCaptureKit's first capture sets up a media clock, the first window list lookup by ID connects to the
-    /// window server), which made the first open after launch hitch while every later one was smooth. Pay them now,
-    /// while nothing is shown: one freeze-frame-style screenshot, one look-up of Frost's own windows, and one capture
-    /// of the Visible section's items (the strip capture path; it also refreshes their cached images).
-    private func warmUpCapturePipeline() async {
-        try? await Task.sleep(for: Self.prerenderDuration)
-        guard !isOpen else { return }
-        await MenuBarFreezeFrame.warmUp(managedDisplayID: managedDisplayID, contentCache: app.capturer.contentCache)
-        if let controls = app.sections.controlWindows { _ = StatusWindowParser.windows(withIDs: controls.all) }
-        guard !isOpen, !app.mover.isBusy else { return }
-        let visible = app.layout[.visible, default: []].filter(\.isOnScreen)
-        if !visible.isEmpty { await app.capturer.capture(visible) }
-        FrostLog.frostBar.info("warm-up: capture pipeline ready")
-    }
-
-    /// The disk cache is keyed by an item's owner, which is read through Accessibility and may not be known yet at
-    /// warm-up (measured on a notched MacBook: 12 of 17 cached images loaded at launch; the five pushed-out items only
-    /// when the layout editor opened, which showed their app-icon placeholders for ~0.3 s). Poll briefly for the
-    /// remaining owners and preload again once they are known.
-    private func preloadOnceOwnersAreKnown() {
-        guard app.scanner.items.contains(where: { $0.bundleID == nil }) else { return }
-        Task { [weak self] in
-            for _ in 0..<20 {
-                try? await Task.sleep(for: .milliseconds(500))
-                guard let self else { return }
-                if !self.app.scanner.items.contains(where: { $0.bundleID == nil }) { break }
-            }
-            guard let self, self.app.permissions.canCaptureImages else { return }
-            await self.app.capturer.preloadCached(self.app.scanner.items)
-        }
-    }
-
-    private var prerenderTask: Task<Void, Never>?
-    private static let warmUpAttempts = 20
-    /// How long the transparent panel stays ordered in during the warm-up (a few frames).
-    private static let prerenderDuration: Duration = .milliseconds(300)
-
-    /// The scan is usable and every hidden item's owner is known (the disk cache is keyed by it).
-    private var isReadyToWarmUp: Bool {
-        guard app.permissions.canManageItems, app.scanner.status == .ok, app.sections.controlWindows != nil else {
-            return false
-        }
-        let layout = app.layout
-        return (layout[.hidden, default: []] + layout[.alwaysHidden, default: []]).allSatisfy { $0.bundleID != nil }
-    }
-
-    /// Whether a click on the Frost icon would open the Frost Bar on some display.
-    private var usesFrostBar: Bool {
-        let preferences = app.preferences
-        return NSScreen.screens.contains {
-            preferences.effectiveDisplayMode(for: $0, capabilities: app.permissions.capabilities) == .frostBar
-        }
-    }
-
-    /// Orders the panel in, fully transparent and click-through, with its content in the presented state, so the
-    /// view graph, images, glass and window are created and rendered once; `endPrerender` orders it out again.
-    private func prerender() {
-        let panel = panel ?? makePanel()
-        guard !panel.isVisible else { return }
-        model.setActive(true)
-        model.isPresented = true
-        reposition()
-        panel.alphaValue = 0
-        panel.ignoresMouseEvents = true
-        panel.orderFrontRegardless()
-        prerenderTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.prerenderDuration)
-            self?.endPrerender()
-        }
-        FrostLog.frostBar.info("warm-up: panel rendered off view")
-    }
-
-    /// Ends the warm-up render (also called by `present`, which then takes over the ordered-in panel).
-    private func endPrerender() {
-        guard let task = prerenderTask else { return }
-        prerenderTask = nil
-        task.cancel()
-        guard let panel else { return }
-        if !isOpen {
-            panel.orderOut(nil)
-            model.isPresented = false
-            model.setActive(false)
-        }
-        panel.alphaValue = 1
-        panel.ignoresMouseEvents = false
     }
 
     // MARK: - Positioning

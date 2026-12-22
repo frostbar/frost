@@ -26,7 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A click forward closes the panel first and then waits for the mover: placement must yield to it too.
         model.newItems.isPaused = { [unowned frostBar] in frostBar.isOpen || frostBar.pendingActivation != nil }
         model.start()
-        frostBar.warmUp()
         NSApp.mainMenu = menus.menu
         NSApp.windowsMenu = menus.windowsMenu
         // Reopen the window the user was granting Screen Recording in before the relaunch, and open onboarding on
