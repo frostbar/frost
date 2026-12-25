@@ -400,6 +400,11 @@ final class FrostBarController {
                 self?.close(animated: false, reason: "granting Accessibility")
                 self?.app.permissions.requestAccessibility()
             },
+            openAccessibilitySettings: { [weak self] in
+                self?.close(animated: false, reason: "opening System Settings")
+                self?.app.permissions.openAccessibilitySettings(
+                    usePrivacyOverview: RunningOS.usesSystemProtectionOverride)
+            },
             grantScreenRecording: { [weak self] in
                 self?.close(animated: false, reason: "granting Screen Recording")
                 self?.app.permissions.requestScreenRecording()

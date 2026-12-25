@@ -67,4 +67,23 @@ import Testing
         #expect(scan.windows.first { $0.frame.minX == -200 }?.isOnScreen == false)
         #expect(scan.windows.first { $0.frame.minX == 100 }?.isOnScreen == true)
     }
+
+    /// Own items alone never mean the menu bar is readable: when Accessibility reads zero other apps' items (e.g.
+    /// macOS 27.3 System & App Protection Override set to Choose Apps with no menu bar apps selected), the scan must
+    /// report `.noWindows` rather than `.ok` with three empty layout bands.
+    @Test func ownItemsWithoutExternalItemsReportNoWindows() {
+        let ownOnly = AXMenuBarInventory.scan(
+            axItems: [],
+            own: [.init(autosaveName: "FrostIcon", frame: CGRect(x: 900, y: 0, width: 24, height: 30))],
+            displayBounds: display)
+        #expect(!ownOnly.hasExternalItems)
+        #expect(ownOnly.scanStatus == .noWindows)
+
+        let withExternal = AXMenuBarInventory.scan(
+            axItems: [axItem("desc:Clock", x: 1600, bundle: "com.apple.controlcenter")],
+            own: [.init(autosaveName: "FrostIcon", frame: CGRect(x: 900, y: 0, width: 24, height: 30))],
+            displayBounds: display)
+        #expect(withExternal.hasExternalItems)
+        #expect(withExternal.scanStatus == .ok)
+    }
 }

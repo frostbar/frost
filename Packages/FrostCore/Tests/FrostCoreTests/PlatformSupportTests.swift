@@ -49,4 +49,13 @@ import Testing
         #expect(PlatformSupport.describe(version(27, 1)) == "27.1")
         #expect(PlatformSupport.describe(version(26, 6, 2)) == "26.6.2")
     }
+
+    @Test func systemProtectionOverrideStartsInMacOS27_3() {
+        #expect(!PlatformSupport.usesSystemProtectionOverride(osVersion: version(26, 7, 1)))
+        #expect(!PlatformSupport.usesSystemProtectionOverride(osVersion: version(27, 0)))
+        #expect(!PlatformSupport.usesSystemProtectionOverride(osVersion: version(27, 2, 9)))
+        #expect(PlatformSupport.usesSystemProtectionOverride(osVersion: version(27, 3)))
+        #expect(PlatformSupport.usesSystemProtectionOverride(osVersion: version(27, 3, 1)))
+        #expect(PlatformSupport.usesSystemProtectionOverride(osVersion: version(28, 0)))
+    }
 }

@@ -267,7 +267,9 @@ public final class MenuBarItemScanner {
         // Every display shows the same items on 27 (one composited bar), so there are no separate replicas to
         // recognize clicks on.
         replicaIconFrames = [:]
-        publish(scan.windows)
+        // On macOS 27, `scan.windows` always includes Frost's own items, so empty `axItems` (e.g. restricted
+        // System & App Protection Override on 27.3+) must report `.noWindows` rather than `.ok` with 0 icons.
+        publish(scan.windows, status: scan.scanStatus)
         #if DEBUG
         // The item list is what every later decision is based on, and on 27 it exists only here (no window list to
         // cross-check against); log it when it changes.
@@ -315,7 +317,7 @@ public final class MenuBarItemScanner {
     /// Builds `items` from the ownership cache (dropping leftover windows of apps that quit) and discards
     /// cache entries for windows that are gone. `items` and `status` are only assigned when they change: every assignment
     /// notifies observers (the layout editor and the Frost Bar redraw), and most rescans find the menu bar as it was.
-    private func publish(_ windows: [RawStatusWindow]) {
+    private func publish(_ windows: [RawStatusWindow], status overrideStatus: ScanStatus? = nil) {
         let systemSlots = SystemItemRules.trailingSlots(windows, excluding: ownWindowIDs())
         let fresh = windows.map { window in
             let owner = ownershipCache[window.windowID]
@@ -331,7 +333,7 @@ public final class MenuBarItemScanner {
         publishedWindowIDs = live
         ownershipCache = ownershipCache.filter { live.contains($0.key) }
         unresolvedSince = unresolvedSince.filter { live.contains($0.key) }
-        let scanned: ScanStatus = windows.isEmpty ? .noWindows : .ok
+        let scanned: ScanStatus = overrideStatus ?? (windows.isEmpty ? .noWindows : .ok)
         if scanned != status { status = scanned }
     }
 

@@ -10,16 +10,18 @@ import Testing
         }
     }
 
-    /// The anchors are the ones System Settings uses for the two panes Frost links to.
+    /// The anchors are the ones System Settings uses for the panes Frost links to.
     @Test func theAnchorsAreTheOnesSystemSettingsUses() {
         #expect(PrivacySettingsPane.accessibility.url?.absoluteString
             == "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        #expect(PrivacySettingsPane.privacySecurity.url?.absoluteString
+            == "x-apple.systempreferences:com.apple.preference.security?Privacy")
         #expect(PrivacySettingsPane.screenRecording.url?.absoluteString
             == "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
     }
 
-    @Test func theTwoPanesAreDistinct() {
-        #expect(PrivacySettingsPane.allCases.count == 2)
-        #expect(Set(PrivacySettingsPane.allCases.map(\.rawValue)).count == 2)
+    @Test func allPanesAreDistinct() {
+        #expect(PrivacySettingsPane.allCases.count == 3)
+        #expect(Set(PrivacySettingsPane.allCases.map(\.rawValue)).count == 3)
     }
 }

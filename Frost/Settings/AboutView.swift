@@ -51,8 +51,10 @@ struct AboutView: View {
 
     private func permissionsSection(_ permissions: PermissionsService) -> some View {
         Section {
-            PermissionRow(title: "Accessibility",
-                          subtitle: "Required to move icons and to click them in the Frost Bar.",
+            PermissionRow(title: RunningOS.usesSystemProtectionOverride ? "System & App Protection Override" : "Accessibility",
+                          subtitle: RunningOS.usesSystemProtectionOverride
+                              ? "Required to read, move, and click menu bar icons. Managed in System Settings → Privacy & Security → System & App Protection Override (Choose Apps for specific apps, or Bypass System Protections for all)."
+                              : "Required to move icons and to click them in the Frost Bar.",
                           status: permissions.accessibility ? .granted : .notGranted,
                           grant: { permissions.requestAccessibility() })
             if RunningOS.usesScreenRecording {

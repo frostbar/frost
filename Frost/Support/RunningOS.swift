@@ -26,6 +26,11 @@ enum RunningOS {
     /// permission it cannot use.
     static var usesScreenRecording: Bool { backend.managesMenuBar }
 
+    /// Whether this macOS splits third-party Accessibility grants into Privacy & Security → System & App Protection
+    /// Override (macOS 27.3+), instead of listing utilities in the assistive-only Accessibility pane.
+    static let usesSystemProtectionOverride = PlatformSupport.usesSystemProtectionOverride(
+        osVersion: ProcessInfo.processInfo.operatingSystemVersion)
+
     /// "26.6.2" (for the log).
     static var versionDescription: String {
         PlatformSupport.describe(ProcessInfo.processInfo.operatingSystemVersion)

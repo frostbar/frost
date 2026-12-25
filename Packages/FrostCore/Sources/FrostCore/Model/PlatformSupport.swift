@@ -55,6 +55,13 @@ public enum PlatformSupport {
         !simulateUnsupported && isMenuBarSupported(osVersion: osVersion)
     }
 
+    /// Whether `osVersion` splits third-party Accessibility grants into System Settings → Privacy & Security →
+    /// System & App Protection Override (macOS 27.3+), where apps do not appear in the assistive-only Accessibility
+    /// list and users can choose either per-app access ("Choose Apps") or global access ("Bypass System Protections").
+    public static func usesSystemProtectionOverride(osVersion: OperatingSystemVersion) -> Bool {
+        osVersion.majorVersion > 27 || (osVersion.majorVersion == 27 && osVersion.minorVersion >= 3)
+    }
+
     /// "27.0", "26.6.2" (for the log; the patch version only when there is one).
     public static func describe(_ version: OperatingSystemVersion) -> String {
         var text = "\(version.majorVersion).\(version.minorVersion)"

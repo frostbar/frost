@@ -63,6 +63,7 @@ final class FrostBarModel {
         case .ok:
             let layout = layout
             if layout.isEmpty { return .unreadable }
+            if app.backend == .accessibility, layout.values.allSatisfy(\.isEmpty) { return .unreadable }
             let count = layout[.hidden, default: []].count
                 + (showAlwaysHidden ? layout[.alwaysHidden, default: []].count : 0)
             return count == 0 ? .empty : .ready
@@ -106,7 +107,8 @@ final class FrostBarModel {
                              isAlwaysHiddenFading: isAlwaysHiddenFading,
                              showsScreenRecordingHint: app.preferences.showsScreenRecordingHint(
                                 app.permissions.capabilities),
-                             screenRecordingNeedsRelaunch: app.permissions.screenRecordingNeedsRelaunch)
+                             screenRecordingNeedsRelaunch: app.permissions.screenRecordingNeedsRelaunch,
+                             usesSystemProtectionOverride: RunningOS.usesSystemProtectionOverride)
     }
 }
 

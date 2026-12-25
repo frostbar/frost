@@ -270,7 +270,12 @@ final class LayoutEditorModel {
             // Until the menu bar has settled after entering editing the snapshot is shown (`layout`), so the rescans of
             // the menu bar rearranging mustn't redraw the editor.
             if !hasSettled, !previous.isEmpty { return .ready }
-            return model.layout.isEmpty ? .controlsMissing : .ready
+            if model.layout.isEmpty { return .controlsMissing }
+            // On macOS 27, `ArrangedLayout.layout` always returns all three section keys even when Accessibility read
+            // no readable third-party icons (e.g. macOS 27.3 System & App Protection Override set to Choose Apps with
+            // no menu bar apps selected): explain why instead of showing three empty bands.
+            if model.backend == .accessibility, model.layout.values.allSatisfy(\.isEmpty) { return .noWindows }
+            return .ready
         }
     }
 
@@ -353,7 +358,8 @@ final class LayoutEditorModel {
                                canCaptureImages: model.permissions.canCaptureImages,
                                screenRecordingNeedsRelaunch: model.permissions.screenRecordingNeedsRelaunch),
             showsScreenRecordingHint: model.preferences.showsScreenRecordingHint(model.permissions.capabilities),
-            sectionsComeFromArrangement: model.backend == .accessibility)
+            sectionsComeFromArrangement: model.backend == .accessibility,
+            usesSystemProtectionOverride: RunningOS.usesSystemProtectionOverride)
     }
 
     // MARK: - Refreshing
@@ -603,6 +609,10 @@ final class LayoutEditorModel {
         model.permissions.requestAccessibility()
     }
 
+    func openAccessibilitySettings() {
+        model.permissions.openAccessibilitySettings(usePrivacyOverview: RunningOS.usesSystemProtectionOverride)
+    }
+
     func grantScreenRecording() {
         model.permissions.requestScreenRecording()
     }
@@ -661,12 +671,18 @@ struct LayoutEditorState {
     /// Whether the three bands are the arrangement Frost was told (`MenuBarBackend.accessibility`), rather than
     /// something read from the menu bar: the footer then says so instead of implying Frost knows what is hidden.
     var sectionsComeFromArrangement = false
+    /// macOS 27.3+: Accessibility for third-party utilities is managed under System & App Protection Override.
+    var usesSystemProtectionOverride = false
 }
 
 /// Actions sent by the editor view.
 struct LayoutEditorActions {
     var drop: @MainActor (_ windowID: CGWindowID, _ section: MenuBarSection, _ index: Int) -> Void
     var grantAccessibility: @MainActor () -> Void
+    /// Opens System Settings' Accessibility / Privacy & Security pane directly (used on macOS 27.3+ when the user
+    /// wants to adjust System & App Protection Override scope or when `AXIsProcessTrusted()` is already true under
+    /// Choose Apps with no readable menu bar apps).
+    var openAccessibilitySettings: @MainActor () -> Void = {}
     var grantScreenRecording: @MainActor () -> Void
     /// Opens System Settings' Screen Recording pane (shown next to Relaunch while a relaunch is pending).
     var openScreenRecordingSettings: @MainActor () -> Void = {}

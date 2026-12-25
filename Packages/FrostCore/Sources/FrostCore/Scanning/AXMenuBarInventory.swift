@@ -33,10 +33,20 @@ public enum AXMenuBarInventory {
     public struct Scan: Sendable {
         public let windows: [RawStatusWindow]
         public let ownership: [CGWindowID: AXItemInfo]
+        /// Whether Accessibility returned at least one menu bar item from another process. When false, Frost can
+        /// only see its own items — e.g. Accessibility is not granted or macOS 27.3's System & App Protection
+        /// Override ("Choose Apps") does not include any menu bar apps.
+        public let hasExternalItems: Bool
 
-        public init(windows: [RawStatusWindow], ownership: [CGWindowID: AXItemInfo]) {
+        public init(windows: [RawStatusWindow], ownership: [CGWindowID: AXItemInfo], hasExternalItems: Bool = true) {
             self.windows = windows
             self.ownership = ownership
+            self.hasExternalItems = hasExternalItems
+        }
+
+        /// Scan status for `MenuBarItemScanner`: own items alone never prove the menu bar is readable.
+        public var scanStatus: ScanStatus {
+            hasExternalItems ? .ok : .noWindows
         }
     }
 
@@ -69,7 +79,7 @@ public enum AXMenuBarInventory {
         // The system lays the bar out left to right; AX reports the same geometry, so this is also the order the
         // layout editor shows.
         windows.sort { ($0.frame.minX, $0.windowID) < ($1.frame.minX, $1.windowID) }
-        return Scan(windows: windows, ownership: ownership)
+        return Scan(windows: windows, ownership: ownership, hasExternalItems: !axItems.isEmpty)
     }
 
     /// Whether an item's frame lies on the managed display at all. Geometry only: an item pushed off the bar keeps

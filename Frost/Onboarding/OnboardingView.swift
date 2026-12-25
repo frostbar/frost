@@ -16,6 +16,9 @@ struct OnboardingState: Equatable {
     /// Whether Screen Recording is worth offering here (`RunningOS.usesScreenRecording`): not on a macOS where Frost
     /// cannot capture, where the card would promise images that never appear.
     var usesScreenRecording = true
+    /// macOS 27.3+: third-party Accessibility access is granted under Privacy & Security → System & App Protection
+    /// Override rather than the assistive-only Accessibility pane.
+    var usesSystemProtectionOverride = false
     /// First run with existing icons in the Always Hidden section: once Accessibility is granted they are moved to the
     /// Hidden section automatically (see `NewItemPlacer`).
     var firstRunPlacementPending = false
@@ -71,6 +74,7 @@ struct OnboardingRootView: View {
                                     screenRecording: permissions.screenRecording,
                                     screenRecordingRequested: permissions.screenRecordingRequested,
                                     usesScreenRecording: RunningOS.usesScreenRecording,
+                                    usesSystemProtectionOverride: RunningOS.usesSystemProtectionOverride,
                                     firstRunPlacementPending: firstRunPlacementPending)
         state.screenRecordingPromptPending = permissions.isScreenRecordingPromptPending
         return state
@@ -116,8 +120,12 @@ struct OnboardingView: View {
 
             GlassEffectContainer(spacing: 12) {
                 VStack(spacing: 12) {
-                    PermissionCard(symbol: "accessibility", tint: .blue, title: "Accessibility", tag: "Required",
-                                   detail: "Used to move icons between sections and to click icons in the Frost Bar.",
+                    PermissionCard(symbol: "accessibility", tint: .blue,
+                                   title: state.usesSystemProtectionOverride ? "System & App Protection Override" : "Accessibility",
+                                   tag: "Required",
+                                   detail: state.usesSystemProtectionOverride
+                                       ? "Used only to read, move, and click menu bar icons. On macOS 27.3+, enable Frost under Privacy & Security → System & App Protection Override (Choose Apps for specific menu bar apps, or Bypass System Protections for all). macOS’s broad warning describes the general Accessibility API."
+                                       : "Used to move icons between sections and to click icons in the Frost Bar.",
                                    status: state.accessibility ? .granted : .notGranted,
                                    grant: actions.grantAccessibility)
                     if state.usesScreenRecording {

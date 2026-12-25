@@ -61,6 +61,8 @@ struct FrostBarState {
     var showsScreenRecordingHint = false
     /// Screen Recording was requested and takes effect after a relaunch: the hint offers Relaunch instead.
     var screenRecordingNeedsRelaunch = false
+    /// macOS 27.3+: third-party Accessibility grants live under System & App Protection Override.
+    var usesSystemProtectionOverride = false
 
     var items: [MenuBarItem] { hidden + alwaysHidden }
 }
@@ -74,6 +76,8 @@ struct FrostBarActions {
     var hover: @MainActor (_ windowID: CGWindowID?) -> Void = { _ in }
     var refresh: @MainActor () -> Void
     var grantAccessibility: @MainActor () -> Void
+    /// Opens System Settings' Accessibility / Privacy & Security pane directly.
+    var openAccessibilitySettings: @MainActor () -> Void = {}
     var grantScreenRecording: @MainActor () -> Void
     /// Opens System Settings' Screen Recording pane (shown next to Relaunch while a relaunch is pending).
     var openScreenRecordingSettings: @MainActor () -> Void = {}
@@ -226,13 +230,23 @@ struct FrostBarContent: View {
                 }
             case .unreadable:
                 StatusMessage(symbol: "exclamationmark", tint: .orange, title: "Can’t Read Menu Bar Icons",
-                              detail: "The menu bar icons can’t be read right now. Refresh to try again.") {
-                    PillButton(title: "Refresh", symbol: "arrow.clockwise", isSpinning: state.isRefreshing,
-                               action: actions.refresh)
+                              detail: state.usesSystemProtectionOverride
+                                  ? "Check System Settings → Privacy & Security → System & App Protection Override and allow Frost for your menu bar apps."
+                                  : "The menu bar icons can’t be read right now. Refresh to try again.") {
+                    if state.usesSystemProtectionOverride {
+                        PillButton(title: "Open System Settings", symbol: "gear",
+                                   action: actions.openAccessibilitySettings)
+                    } else {
+                        PillButton(title: "Refresh", symbol: "arrow.clockwise", isSpinning: state.isRefreshing,
+                                   action: actions.refresh)
+                    }
                 }
             case .needsPermission:
-                StatusMessage(symbol: "lock.fill", tint: .orange, title: "Accessibility Required",
-                              detail: "The Frost Bar needs the Accessibility permission.") {
+                StatusMessage(symbol: "lock.fill", tint: .orange,
+                              title: state.usesSystemProtectionOverride ? "Menu Bar Access Required" : "Accessibility Required",
+                              detail: state.usesSystemProtectionOverride
+                                  ? "Enable Frost under Privacy & Security → System & App Protection Override."
+                                  : "The Frost Bar needs the Accessibility permission.") {
                     PillButton(title: "Grant Access", symbol: "arrow.up.forward", action: actions.grantAccessibility)
                 }
             case .loading:

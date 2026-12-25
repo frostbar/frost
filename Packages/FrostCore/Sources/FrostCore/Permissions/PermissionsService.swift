@@ -114,6 +114,12 @@ public final class PermissionsService {
         }
     }
 
+    /// Opens System Settings' Accessibility pane — or the Privacy & Security overview on macOS 27.3+, where
+    /// third-party utilities are configured under System & App Protection Override instead of Accessibility.
+    public func openAccessibilitySettings(usePrivacyOverview: Bool = false) {
+        open(usePrivacyOverview ? PrivacySettingsPane.privacySecurity : PrivacySettingsPane.accessibility)
+    }
+
     /// Opens System Settings' Screen Recording pane (the row the user flips). Offered next to Relaunch while a
     /// relaunch is pending: a user who denied the prompt or closed it can get back to the pane in one click, without
     /// giving up the relaunch first (`screenRecordingNeedsRelaunch`).

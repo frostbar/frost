@@ -28,7 +28,9 @@ struct BehaviorView: View {
                 }
                 if model.isMenuBarSupported && preferences.displayMode != .inline && !model.permissions.canManageItems {
                     HStack(spacing: 12) {
-                        InlineNotice(text: String(localized: "The Frost Bar needs the Accessibility permission. Until it’s granted, hidden icons expand in the menu bar."),
+                        InlineNotice(text: RunningOS.usesSystemProtectionOverride
+                                         ? String(localized: "The Frost Bar needs access under Privacy & Security → System & App Protection Override. Until it’s granted, hidden icons expand in the menu bar.")
+                                         : String(localized: "The Frost Bar needs the Accessibility permission. Until it’s granted, hidden icons expand in the menu bar."),
                                      symbol: "info.circle.fill", tint: .secondary)
                         Spacer(minLength: 0)
                         Button("Grant Access") { model.permissions.requestAccessibility() }

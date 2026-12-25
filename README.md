@@ -99,6 +99,12 @@ and the layout editor offer it in a small hint you can close. Frost has to be re
 Recording: a **Relaunch** button (next to **Open System Settings**) appears right where you granted it, and Frost
 reopens the window you were in.
 
+**On macOS 27.3 and later:** Apple moved Accessibility permissions for third-party utilities out of the assistive-only
+**Accessibility** list into **System Settings → Privacy & Security → System & App Protection Override**. macOS's
+warning describes the full technical scope of the Accessibility API; Frost uses it only to read, move, and click menu
+bar icons (and is open source). In that pane you can choose either **Choose Apps** (narrower: select the specific menu
+bar apps you want Frost to read and manage) or **Bypass System Protections** (all menu bar icons automatically).
+
 ## Updates and privacy
 
 - Frost checks for updates once a day with [Sparkle](https://sparkle-project.org) and installs nothing without asking.

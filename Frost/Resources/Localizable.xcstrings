@@ -296,6 +296,16 @@
         }
       }
     },
+    "Check System Settings → Privacy & Security → System & App Protection Override and allow Frost for your menu bar apps." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请检查「系统设置」→「隐私与安全性」→「系统与 App 保护覆盖」，并允许 Frost 访问你的菜单栏 App。"
+          }
+        }
+      }
+    },
     "Check for Updates…" : {
       "comment" : "Frost icon context menu item",
       "localizations" : {
@@ -448,6 +458,16 @@
         }
       }
     },
+    "Enable Frost under Privacy & Security → System & App Protection Override." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在「隐私与安全性」→「系统与 App 保护覆盖」中启用 Frost。"
+          }
+        }
+      }
+    },
     "Existing icons start out in the Hidden section. Open the layout editor and drag the ones you use often back to Visible." : {
       "localizations" : {
         "zh-Hans" : {
@@ -500,6 +520,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frost 目前无法在 macOS %lld 上隐藏图标。更新即将推出。"
+          }
+        }
+      }
+    },
+    "Frost needs Accessibility access to read and move icons. On macOS 27.3+, enable Frost under System Settings → Privacy & Security → System & App Protection Override (not Accessibility). Use Choose Apps for specific menu bar apps, or Bypass System Protections for all icons. macOS’s warning describes the full Accessibility API; Frost only manages menu bar icons." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frost 需要辅助功能权限来读取和移动图标。在 macOS 27.3 及更高版本中，请在「系统设置」→「隐私与安全性」→「系统与 App 保护覆盖」（而非「辅助功能」）中启用 Frost。你可以选择「选择 App」仅允许特定菜单栏 App，或选择「绕过系统保护」以管理全部图标。macOS 的警告描述的是辅助功能 API 的完整技术范围，Frost 仅用于管理菜单栏图标。"
           }
         }
       }
@@ -769,6 +799,16 @@
         }
       }
     },
+    "Menu Bar Access Required" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要菜单栏访问权限"
+          }
+        }
+      }
+    },
     "Menu bar icons" : {
       "comment" : "Frost Bar footer on macOS 27: the panel lists the menu bar icons without saying how many of them are hidden",
       "localizations" : {
@@ -826,6 +866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有隐藏的图标"
+          }
+        }
+      }
+    },
+    "No Menu Bar Icons Accessible" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取菜单栏图标"
           }
         }
       }
@@ -951,6 +1001,16 @@
         }
       }
     },
+    "Protection Override" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护覆盖"
+          }
+        }
+      }
+    },
     "Quit Frost" : {
       "comment" : "Frost icon context menu item",
       "localizations" : {
@@ -1059,6 +1119,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "必需。用于移动图标，以及在 Frost Bar 中点击图标。"
+          }
+        }
+      }
+    },
+    "Required to read, move, and click menu bar icons. Managed in System Settings → Privacy & Security → System & App Protection Override (Choose Apps for specific apps, or Bypass System Protections for all)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于读取、移动和点击菜单栏图标。请在「系统设置」→「隐私与安全性」→「系统与 App 保护覆盖」中管理（可选择「选择 App」仅限特定 App，或「绕过系统保护」覆盖全部）。"
           }
         }
       }
@@ -1184,6 +1254,26 @@
         }
       }
     },
+    "System & App Protection Override" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统与 App 保护覆盖"
+          }
+        }
+      }
+    },
+    "The Frost Bar needs access under Privacy & Security → System & App Protection Override. Until it’s granted, hidden icons expand in the menu bar." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frost 栏需要在「隐私与安全性」→「系统与 App 保护覆盖」中授权。在授权前，隐藏图标会在菜单栏中展开。"
+          }
+        }
+      }
+    },
     "The Frost Bar needs the Accessibility permission." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1225,7 +1315,7 @@
       }
     },
     "This version of macOS decides how many icons the menu bar shows, so Frost keeps the arrangement you set here rather than reporting which icons are hidden." : {
-      "comment" : "Layout editor footer on macOS 27: the sections are the user\u2019s arrangement, and the menu bar itself decides how many icons fit",
+      "comment" : "Layout editor footer on macOS 27: the sections are the user’s arrangement, and the menu bar itself decides how many icons fit",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1283,6 +1373,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新"
+          }
+        }
+      }
+    },
+    "Used only to read, move, and click menu bar icons. On macOS 27.3+, enable Frost under Privacy & Security → System & App Protection Override (Choose Apps for specific menu bar apps, or Bypass System Protections for all). macOS’s broad warning describes the general Accessibility API." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅用于读取、移动和点击菜单栏图标。在 macOS 27.3 及更高版本中，请在「隐私与安全性」→「系统与 App 保护覆盖」中启用 Frost（可选择「选择 App」仅限特定菜单栏 App，或「绕过系统保护」覆盖全部）。macOS 的宽泛警告描述的是通用辅助功能 API。"
           }
         }
       }
@@ -1388,6 +1488,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "由系统固定"
+          }
+        }
+      }
+    },
+    "macOS didn’t let Frost read any menu bar icons.\nIn System Settings → Privacy & Security → System & App Protection Override, make sure Frost is enabled and either select the menu bar apps you want Frost to manage (Choose Apps) or allow all apps (Bypass System Protections)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 未允许 Frost 读取任何菜单栏图标。\n请前往「系统设置」→「隐私与安全性」→「系统与 App 保护覆盖」，确保已启用 Frost，然后选择要让 Frost 管理的菜单栏 App（「选择 App」），或允许全部 App（「绕过系统保护」）。"
+          }
+        }
+      }
+    },
+    "macOS didn’t let Frost read any menu bar icons. Make sure Frost is enabled under System Settings → Privacy & Security → Accessibility.\nFrost will retry automatically." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 未允许 Frost 读取任何菜单栏图标。请确保已在「系统设置」→「隐私与安全性」→「辅助功能」中启用 Frost。\nFrost 将自动重试。"
           }
         }
       }

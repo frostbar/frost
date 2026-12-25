@@ -20,6 +20,7 @@ struct LayoutEditorView: View {
         LayoutEditorContent(state: editor.state, actions: LayoutEditorActions(
             drop: { id, section, index in Task { await editor.drop(id, into: section, at: index) } },
             grantAccessibility: { editor.grantAccessibility() },
+            openAccessibilitySettings: { editor.openAccessibilitySettings() },
             grantScreenRecording: { editor.grantScreenRecording() },
             openScreenRecordingSettings: { editor.openScreenRecordingSettings() },
             relaunch: { AppRelauncher.relaunch() },
@@ -61,17 +62,19 @@ struct LayoutEditorContent: View {
             Group {
                 switch state.phase {
                 case .needsPermission:
-                    PermissionPlaceholder(permissions: state.permissions, grant: actions.grantAccessibility)
+                    PermissionPlaceholder(permissions: state.permissions,
+                                          usesSystemProtectionOverride: state.usesSystemProtectionOverride,
+                                          grant: actions.grantAccessibility,
+                                          openSettings: actions.openAccessibilitySettings)
                 case .loading:
                     ProgressView()
                         .controlSize(.large)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .noWindows:
-                    EditorPlaceholder(symbol: "menubar.dock.rectangle.badge.record",
-                                      title: "No Menu Bar Icons Found",
-                                      message: "The system didn’t return any menu bar icons.\nFrost will retry automatically. If this keeps happening, try relaunching Frost.") {
-                        RetryHint(isRetrying: state.isRetrying)
-                    }
+                    NoIconsPlaceholder(sectionsComeFromArrangement: state.sectionsComeFromArrangement,
+                                       usesSystemProtectionOverride: state.usesSystemProtectionOverride,
+                                       isRetrying: state.isRetrying,
+                                       openSettings: actions.openAccessibilitySettings)
                 case .controlsMissing:
                     EditorPlaceholder(symbol: "rectangle.split.3x1",
                                       title: "Can’t Find Frost’s Separator",
@@ -726,22 +729,75 @@ private struct UnsupportedOSPlaceholder: View {
     }
 }
 
-private struct PermissionPlaceholder: View {
-    let permissions: LayoutEditorState.Permissions
-    /// Requests Accessibility (the system prompt and System Settings).
-    let grant: () -> Void
+private struct NoIconsPlaceholder: View {
+    let sectionsComeFromArrangement: Bool
+    let usesSystemProtectionOverride: Bool
+    let isRetrying: Bool
+    let openSettings: () -> Void
 
     var body: some View {
-        EditorPlaceholder(symbol: "lock.shield", title: "Accessibility Required",
-                          message: "Frost needs the Accessibility permission to read and move icons. Screen Recording is optional: it shows real images of the icons.") {
-            VStack(spacing: 16) {
+        if usesSystemProtectionOverride {
+            EditorPlaceholder(symbol: "lock.shield",
+                              title: "No Menu Bar Icons Accessible",
+                              message: "macOS didn’t let Frost read any menu bar icons.\nIn System Settings → Privacy & Security → System & App Protection Override, make sure Frost is enabled and either select the menu bar apps you want Frost to manage (Choose Apps) or allow all apps (Bypass System Protections).") {
+                VStack(spacing: 12) {
+                    Button("Open System Settings", action: openSettings)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    RetryHint(isRetrying: isRetrying)
+                }
+            }
+        } else if sectionsComeFromArrangement {
+            EditorPlaceholder(symbol: "menubar.dock.rectangle.badge.record",
+                              title: "No Menu Bar Icons Found",
+                              message: "macOS didn’t let Frost read any menu bar icons. Make sure Frost is enabled under System Settings → Privacy & Security → Accessibility.\nFrost will retry automatically.") {
+                VStack(spacing: 12) {
+                    Button("Open System Settings", action: openSettings)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    RetryHint(isRetrying: isRetrying)
+                }
+            }
+        } else {
+            EditorPlaceholder(symbol: "menubar.dock.rectangle.badge.record",
+                              title: "No Menu Bar Icons Found",
+                              message: "The system didn’t return any menu bar icons.\nFrost will retry automatically. If this keeps happening, try relaunching Frost.") {
+                RetryHint(isRetrying: isRetrying)
+            }
+        }
+    }
+}
+
+private struct PermissionPlaceholder: View {
+    let permissions: LayoutEditorState.Permissions
+    let usesSystemProtectionOverride: Bool
+    /// Requests Accessibility (the system prompt).
+    let grant: () -> Void
+    /// Opens System Settings directly (useful on macOS 27.3+ to reach System & App Protection Override).
+    let openSettings: () -> Void
+
+    var body: some View {
+        EditorPlaceholder(symbol: "lock.shield",
+                          title: usesSystemProtectionOverride ? "Menu Bar Access Required" : "Accessibility Required",
+                          message: usesSystemProtectionOverride
+                              ? "Frost needs Accessibility access to read and move icons. On macOS 27.3+, enable Frost under System Settings → Privacy & Security → System & App Protection Override (not Accessibility). Use Choose Apps for specific menu bar apps, or Bypass System Protections for all icons. macOS’s warning describes the full Accessibility API; Frost only manages menu bar icons."
+                              : "Frost needs the Accessibility permission to read and move icons. Screen Recording is optional: it shows real images of the icons.") {
+            VStack(spacing: 14) {
                 HStack(spacing: 18) {
-                    status("Accessibility", granted: permissions.accessibility)
+                    status(usesSystemProtectionOverride ? "Protection Override" : "Accessibility",
+                           granted: permissions.accessibility)
                     status("Screen Recording (optional)", granted: permissions.canCaptureImages)
                 }
-                Button("Grant Access", action: grant)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                HStack(spacing: 10) {
+                    Button("Grant Access", action: grant)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    if usesSystemProtectionOverride {
+                        Button("Open System Settings", action: openSettings)
+                            .buttonStyle(.glass)
+                            .controlSize(.large)
+                    }
+                }
             }
         }
         .animation(.snappy, value: permissions)

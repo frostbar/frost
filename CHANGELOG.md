@@ -6,6 +6,17 @@ release notes on GitHub and in the in-app update window.
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-25
+
+### Fixed
+- On macOS 27, when Accessibility cannot read any other apps' menu bar icons (for example, under macOS 27.3's
+  **System & App Protection Override** with **Choose Apps** and no menu bar apps selected), Settings → Layout and the
+  Frost Bar now explain why and offer a direct **Open System Settings** button instead of showing empty sections
+  (#6).
+- Updated onboarding, Settings, and the Frost Bar on macOS 27.3+ to direct users to **System Settings → Privacy &
+  Security → System & App Protection Override**, explaining both **Choose Apps** (narrower per-app access) and
+  **Bypass System Protections** (all menu bar icons) as well as macOS's broad Accessibility API warning.
+
 ## [0.4.8] - 2026-12-21
 
 ### Fixed
